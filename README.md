@@ -1,8 +1,8 @@
-# MonitorLens 1.0.0
+# MonitorLens 1.1.0
 
-[Download the signed Android APK](https://github.com/yousaf465/MonitorLens/releases/download/v1.0.0/MonitorLens-1.0.0.apk) · [SHA-256](SHA256SUMS)
+[Download the signed Android APK](https://github.com/yousaf465/MonitorLens/releases/download/v1.1.0/MonitorLens-1.1.0.apk) · [SHA-256](SHA256SUMS)
 
-Initial release. Camera behavior remains untested on physical hardware. The project license is in LICENSE. Third-party notices are in assets/.
+Camera and sharing behavior remains untested on physical hardware. The project license is in LICENSE. Third-party notices are in assets/.
 
 Android 10 or newer. Hold the phone parallel to the monitor. Tap the preview to refocus. Try another distance if the screen has rainbow patterns. Use Flicker for camera-supported anti-banding options. For a landscape shot, turn the phone and rotate the result in Review.
 
@@ -26,5 +26,11 @@ The test checks constant colors, high-frequency checkerboard attenuation and cre
 
 The binary directory contains ordered parts of the signed APK and the Tesseract dependency. Gradle joins the dependency automatically. To recover the exact original installer on Linux, run these commands from the repository root.
 
-    cat binary/MonitorLens.apk.* > MonitorLens-1.0.0.apk
+    cat binary/MonitorLens.apk.* > MonitorLens-1.1.0.apk
     sha256sum -c SHA256SUMS
+
+## Continue a ChatGPT conversation
+
+From Review, tap ChatGPT. Previous chat copies a PNG and opens ChatGPT. Android may restore the last screen. Select your conversation if needed, paste the image or use + to attach the saved image, and confirm Send. Set a conversation link to open a specific private https://chatgpt.com/c/ address instead. The link is stored in local preferences until cleared. Public share links are unsupported.
+
+Share directly passes the image to the Android ChatGPT app if supported. It may open a new chat. Both modes save the edited photo in Pictures/MonitorLens. Clipboard contents and gallery backups may be accessible outside this app. Remove identifying information before sharing sensitive images.

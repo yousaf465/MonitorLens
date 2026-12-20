@@ -54,13 +54,13 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         root.removeAllViews();surface=null;ready=false;
         LinearLayout head=row();TextView name=label("MonitorLens",22,WHITE);
         name.setTypeface(Typeface.DEFAULT_BOLD);name.setGravity(19);head.addView(name,new LinearLayout.LayoutParams(0,dp(48),1));
-        head.addView(label(mode+"   /   1.0",12,MINT));
+        head.addView(label(mode+"   /   1.1",12,MINT));
         stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         status=label("",13,MUTED);root.addView(status,-1,dp(46));
     }
     void live(){
-        release();shown=original=null;layout("CAMERA");
+        release();lastSaved=shown=original=null;layout("CAMERA");
         surface=new SurfaceView(this);stage.addView(surface);surface.getHolder().addCallback(this);
         stage.addView(new View(this){
             protected void onDraw(Canvas c){
@@ -173,7 +173,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         button(edit,"Rotate",false,()->{original=rotate(original,90);shown=original;filter(level);});
         button(edit,"Crop",false,this::crop);
         button(edit,"Read text",true,this::ocr);
-        LinearLayout output=row();button(output,"Camera",false,this::discard);button(output,"Save image",true,this::save);
+        LinearLayout output=row();button(output,"Camera",false,this::discard);button(output,"Save",false,this::save);button(output,"ChatGPT",true,this::chatMenu);
     }
     void discard(){
         new AlertDialog.Builder(this).setTitle("Return to camera?").setMessage("Unsaved edits will be lost.")
@@ -223,7 +223,69 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         status.setText("Drag diagonally to select an area");LinearLayout l=row();
         button(l,"Cancel",false,()->{cropping=false;review();});button(l,"Apply crop",true,v::apply);
     }
-    void save(){
+    static final String GPT="com.openai.chatgpt";
+    Bitmap lastSaved;
+    Uri lastUri;
+    void chatMenu(){
+        String link=getPreferences(0).getString("thread","");
+        String[] choices={link.isEmpty()?"Previous chat · Copy & open":"Saved chat · Copy & open",
+            "Share directly to ChatGPT",link.isEmpty()?"Set a conversation link":"Change or clear conversation link"};
+        new AlertDialog.Builder(this).setTitle("ChatGPT")
+            .setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,choices),
+                (d,i)->{if(i==2)editLink(link);else exportImage(i+1);})
+            .setView(chatNote()).setNegativeButton("Cancel",null).show();
+    }
+    View chatNote(){
+        TextView t=label("Both options save a PNG in Pictures/MonitorLens. Copy & open replaces your clipboard. Paste in the intended chat or use + to select the saved photo. Direct sharing may start a new chat.",14,MUTED);
+        t.setPadding(dp(16),dp(8),dp(16),dp(8));return t;
+    }
+    void editLink(String current){
+        EditText field=new EditText(this);field.setSingleLine();field.setText(current);
+        field.setHint("https://chatgpt.com/c/…");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Conversation link")
+            .setMessage("Use the address of your own chat from the browser. Public share links cannot resume a chat. Clear to return to the last app screen.")
+            .setView(field).setPositiveButton("Save",null).setNegativeButton("Cancel",null)
+            .setNeutralButton("Clear",(d,i)->getPreferences(0).edit().remove("thread").apply()).show();
+        dialog.getButton(-1).setOnClickListener(v->{
+            String url=field.getText().toString().trim();
+            if(!url.matches("https://chatgpt[.]com/c/[A-Za-z0-9_-]{8,128}/?")){
+                field.setError("Use a private chatgpt.com/c/ address");return;
+            }
+            getPreferences(0).edit().putString("thread",url).apply();dialog.dismiss();chatMenu();
+        });
+    }
+    void deliver(Uri uri,int mode){
+        status.setText("Saved to Pictures/MonitorLens");
+        if(mode==0||!resumed)return;
+        ClipData clip=ClipData.newUri(getContentResolver(),"MonitorLens",uri);
+        if(mode==2){
+            Intent send=new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM,uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).setPackage(GPT);
+            send.setClipData(clip);
+            try{startActivity(send);return;}
+            catch(ActivityNotFoundException|SecurityException e){
+                status.setText("Direct share unavailable · Try Previous chat");return;
+            }
+        }
+        try{
+            android.os.PersistableBundle flags=new android.os.PersistableBundle();
+            flags.putBoolean("android.content.extra.IS_SENSITIVE",true);
+            clip.getDescription().setExtras(flags);
+            getSystemService(ClipboardManager.class).setPrimaryClip(clip);
+        }catch(RuntimeException e){status.setText("Copy unavailable · Select the saved photo with +");}
+        String link=getPreferences(0).getString("thread","");
+        Intent launch=link.isEmpty()?getPackageManager().getLaunchIntentForPackage(GPT):null;
+        if(launch==null)launch=new Intent(Intent.ACTION_VIEW,Uri.parse(link.isEmpty()?"https://chatgpt.com/":link));
+        try{startActivity(launch);}
+        catch(ActivityNotFoundException|SecurityException e){status.setText("Open ChatGPT manually and attach the saved photo");}
+    }
+    void save(){exportImage(0);}
+    void exportImage(int mode){
+        if(lastSaved==shown&&lastUri!=null){
+            try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(lastUri,"r")){
+                if(fd!=null){deliver(lastUri,mode);return;}
+            }catch(IOException|SecurityException ignored){}
+        }
         task("Saving…",()->{
             ContentResolver cr=getContentResolver();ContentValues values=new ContentValues();
             values.put("_display_name","MonitorLens_"+System.currentTimeMillis()+".png");
@@ -234,7 +296,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                 try(OutputStream out=cr.openOutputStream(u)){if(!shown.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();}
                 values.clear();values.put("is_pending",0);if(cr.update(u,values,null,null)!=1)throw new IOException();
             }catch(Exception e){cr.delete(u,null,null);throw e;}
-            return ()->status.setText("Saved to Pictures/MonitorLens");
+            return ()->{lastUri=u;lastSaved=shown;deliver(u,mode);};
         });
     }
     void ocr(){
