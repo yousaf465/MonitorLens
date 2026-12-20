@@ -38,7 +38,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.1.0 >/dev/null 2>&1; then exit 0; fi
-          cat binary/MonitorLens.apk.* > MonitorLens-1.1.0.apk
+          if gh release view v1.2.0 >/dev/null 2>&1; then exit 0; fi
+          cat binary/MonitorLens.apk.* > MonitorLens-1.2.0.apk
           sha256sum -c SHA256SUMS
-          gh release create v1.1.0 MonitorLens-1.1.0.apk SHA256SUMS --target "$GITHUB_SHA" --title "MonitorLens 1.1.0" --notes "Android 10+. Offline English OCR, screen pattern reduction, camera anti-banding where supported, crop, rotate and PNG export. ChatGPT sharing, clipboard handoff and optional private conversation address. Confirm the chat and send manually. Camera and sharing not tested on a phone."
+          gh release create v1.2.0 MonitorLens-1.2.0.apk SHA256SUMS --target "$GITHUB_SHA" --title "MonitorLens 1.2.0" --notes "Auto-save camera captures after the selected moiré filter. Tap OCR once for on-demand text extraction. Imports remain manual. Physical device testing pending."

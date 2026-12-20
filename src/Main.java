@@ -54,13 +54,16 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         root.removeAllViews();surface=null;ready=false;
         LinearLayout head=row();TextView name=label("MonitorLens",22,WHITE);
         name.setTypeface(Typeface.DEFAULT_BOLD);name.setGravity(19);head.addView(name,new LinearLayout.LayoutParams(0,dp(48),1));
-        head.addView(label(mode+"   /   1.1",12,MINT));
+        head.addView(label(mode+"   /   1.2",12,MINT));
         stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);
         root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         status=label("",13,MUTED);root.addView(status,-1,dp(46));
     }
+    final String[] strengths={"Off","Light","Strong"};
+    boolean autoSave(){return getPreferences(0).getBoolean("autoSave",true);}
+    String autoLabel(){return autoSave()?"Auto-save · On":"Auto-save · Off";}
     void live(){
-        release();lastSaved=shown=original=null;layout("CAMERA");
+        release();lastUri=null;lastSaved=shown=original=null;level=getPreferences(0).getInt("captureFilter",1);layout("CAMERA");
         surface=new SurfaceView(this);stage.addView(surface);surface.getHolder().addCallback(this);
         stage.addView(new View(this){
             protected void onDraw(Canvas c){
@@ -70,6 +73,22 @@ public class Main extends Activity implements SurfaceHolder.Callback {
             }
         });
         stage.setOnClickListener(v->focus());
+        LinearLayout settings=row();
+        TextView filterChoice=button(settings,"Moiré · "+strengths[level],false,()->{});
+        filterChoice.setOnClickListener(v->{
+            if(busy)return;
+            new AlertDialog.Builder(this).setTitle("Moiré filter for captures")
+                .setSingleChoiceItems(strengths,level,(d,i)->{
+                    level=i;getPreferences(0).edit().putInt("captureFilter",i).apply();
+                    filterChoice.setText("Moiré · "+strengths[i]);d.dismiss();
+                }).show();
+        });
+        TextView auto=button(settings,autoLabel(),false,()->{});
+        auto.setOnClickListener(v->{
+            if(busy)return;
+            getPreferences(0).edit().putBoolean("autoSave",!autoSave()).apply();
+            auto.setText(autoLabel());
+        });
         LinearLayout l=row();
         button(l,"Import",false,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),2));
         button(l,"Capture",true,this::shoot);
@@ -132,14 +151,14 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         busy=true;status.setText("Capturing…");
         try{cam.takePicture(null,null,(bytes,c)->{
             if(cam!=c)return;
-            release();load(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),angle);
+            release();load(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes)),angle,autoSave());
         });}catch(Exception e){busy=false;release();open();}
         root.postDelayed(()->{if(cam!=null&&busy&&original==null){busy=false;release();open();}},8000);
     }
     protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
         if(code==2&&result==RESULT_OK&&data!=null&&data.getData()!=null){
-            release();load(ImageDecoder.createSource(getContentResolver(),data.getData()),0);
+            release();load(ImageDecoder.createSource(getContentResolver(),data.getData()),0,false);
         }
     }
     interface Job {Runnable run() throws Exception;}
@@ -148,46 +167,48 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         worker.execute(()->{
             try{Runnable finish=job.run();runOnUiThread(()->{if(!isDestroyed()){busy=false;finish.run();}});}
             catch(Exception|LinkageError|OutOfMemoryError e){runOnUiThread(()->{if(!isDestroyed()){
-                busy=false;if(original==null)open();status.setText("Couldn’t finish · "+e.getClass().getSimpleName());}});}
+                busy=false;if(original==null)open();status.setText(msg.equals("Saving…")?"Not saved · Check storage and tap Save to retry":"Couldn’t finish · "+e.getClass().getSimpleName());}});}
         });
     }
     Bitmap rotate(Bitmap b,int degrees){
         Matrix m=new Matrix();m.postRotate(degrees);return Bitmap.createBitmap(b,0,0,b.getWidth(),b.getHeight(),m,true);
     }
-    void load(ImageDecoder.Source source,int degrees){
+    void load(ImageDecoder.Source source,int degrees,boolean saveCapture){
         task("Opening photo…",()->{
             Bitmap raw=ImageDecoder.decodeBitmap(source,(dec,info,s)->{
                 int w=info.getSize().getWidth(),h=info.getSize().getHeight();
                 double scale=Math.min(1,Math.min(3200.0/Math.max(w,h),Math.sqrt(5000000.0/w/h)));
                 dec.setTargetSize(Math.max(1,(int)(w*scale)),Math.max(1,(int)(h*scale)));
                 dec.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);dec.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));});
-            Bitmap b=rotate(raw,degrees);return ()->{original=shown=b;review();filter(level);};
+            Bitmap b=rotate(raw,degrees);return ()->{original=shown=b;review();filter(level,saveCapture);};
         });
     }
     void review(){
         layout("REVIEW");stage.addView(new Detail(this,shown));
         status.setText("Moiré filter  ·  Tap to zoom  ·  "+shown.getWidth()+" × "+shown.getHeight());
         LinearLayout modes=row();String[] names={"Off","Light","Strong"};
-        for(int i=0;i<3;i++){int n=i;button(modes,names[i],i==level,()->filter(n));}
+        for(int i=0;i<3;i++){int n=i;button(modes,names[i],i==level,()->{if(n!=level)filter(n);});}
         LinearLayout edit=row();
         button(edit,"Rotate",false,()->{original=rotate(original,90);shown=original;filter(level);});
         button(edit,"Crop",false,this::crop);
-        button(edit,"Read text",true,this::ocr);
-        LinearLayout output=row();button(output,"Camera",false,this::discard);button(output,"Save",false,this::save);button(output,"ChatGPT",true,this::chatMenu);
+        button(edit,"OCR once",false,this::ocr);
+        LinearLayout output=row();button(output,"Camera",false,this::discard);button(output,lastUri!=null&&shown!=lastSaved?"Save copy":"Save",false,this::save);button(output,"ChatGPT",true,this::chatMenu);
     }
     void discard(){
+        if(lastSaved==shown&&lastUri!=null){live();return;}
         new AlertDialog.Builder(this).setTitle("Return to camera?").setMessage("Unsaved edits will be lost.")
             .setNegativeButton("Stay",null).setPositiveButton("Continue",(d,i)->live()).show();
     }
     boolean cropping;
     public void onBackPressed(){if(busy)return;if(cropping){cropping=false;review();}else if(original!=null)discard();else super.onBackPressed();}
-    void filter(int n){
-        if(n==0){shown=original;level=0;review();return;}
+    void filter(int n){filter(n,false);}
+    void filter(int n,boolean saveCapture){
+        if(n==0){shown=original;level=0;review();if(saveCapture)save();return;}
         task("Reducing screen patterns…",()->{
             int w=original.getWidth(),h=original.getHeight();int[] a=new int[w*h];
             original.getPixels(a,0,w,0,0,w,h);Filter.apply(a,w,h,n);
             Bitmap out=Bitmap.createBitmap(a,w,h,Bitmap.Config.ARGB_8888);
-            return ()->{level=n;shown=out;review();};
+            return ()->{level=n;shown=out;review();if(saveCapture)save();};
         });
     }
     class CropView extends View{
@@ -255,7 +276,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
         });
     }
     void deliver(Uri uri,int mode){
-        status.setText("Saved to Pictures/MonitorLens");
+        status.setText("Saved to Pictures/MonitorLens  ·  OCR optional");
         if(mode==0||!resumed)return;
         ClipData clip=ClipData.newUri(getContentResolver(),"MonitorLens",uri);
         if(mode==2){
@@ -296,7 +317,7 @@ public class Main extends Activity implements SurfaceHolder.Callback {
                 try(OutputStream out=cr.openOutputStream(u)){if(!shown.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();}
                 values.clear();values.put("is_pending",0);if(cr.update(u,values,null,null)!=1)throw new IOException();
             }catch(Exception e){cr.delete(u,null,null);throw e;}
-            return ()->{lastUri=u;lastSaved=shown;deliver(u,mode);};
+            return ()->{lastUri=u;lastSaved=shown;review();deliver(u,mode);};
         });
     }
     void ocr(){

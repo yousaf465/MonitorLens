@@ -1,6 +1,8 @@
-# MonitorLens 1.1.0
+# MonitorLens 1.2.0
 
-[Download the signed Android APK](https://github.com/yousaf465/MonitorLens/releases/download/v1.1.0/MonitorLens-1.1.0.apk) · [SHA-256](SHA256SUMS)
+[Download the signed Android APK](https://github.com/yousaf465/MonitorLens/releases/download/v1.2.0/MonitorLens-1.2.0.apk) · [SHA-256](SHA256SUMS)
+
+Auto-save is on by default. Choose Moiré on the camera screen before capture (Light by default). Each camera shot is saved as a PNG in Pictures/MonitorLens after filtering. The camera remembers both settings. Imports and later edits are not auto-saved. Use Save copy to preserve edits separately. Tap OCR once to read only the image in review. No OCR runs during capture or save.
 
 Camera and sharing behavior remains untested on physical hardware. The project license is in LICENSE. Third-party notices are in assets/.
 
@@ -26,7 +28,7 @@ The test checks constant colors, high-frequency checkerboard attenuation and cre
 
 The binary directory contains ordered parts of the signed APK and the Tesseract dependency. Gradle joins the dependency automatically. To recover the exact original installer on Linux, run these commands from the repository root.
 
-    cat binary/MonitorLens.apk.* > MonitorLens-1.1.0.apk
+    cat binary/MonitorLens.apk.* > MonitorLens-1.2.0.apk
     sha256sum -c SHA256SUMS
 
 ## Continue a ChatGPT conversation
