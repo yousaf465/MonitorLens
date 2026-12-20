@@ -1,0 +1,5 @@
+MonitorLens uses Tesseract4Android 4.8.0 by Adaptech (Apache 2.0)
+https://github.com/adaptech-cz/Tesseract4Android
+Tesseract OCR and tessdata_fast English (Apache 2.0)
+https://github.com/tesseract-ocr
+Native dependencies include Leptonica, libjpeg and libpng. See included notices.

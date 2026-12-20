@@ -1,0 +1,44 @@
+name: Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Check screen filters
+        run: |
+          javac -d checks src/Filter.java tests/Check.java
+          java -cp checks pk.yousaf.monitorlens.Check
+      - run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MonitorLens-debug
+          path: build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'yousaf465/MonitorLens'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish original signed APK once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then exit 0; fi
+          cat binary/MonitorLens.apk.* > MonitorLens-1.0.0.apk
+          sha256sum -c SHA256SUMS
+          gh release create v1.0.0 MonitorLens-1.0.0.apk SHA256SUMS --target "$GITHUB_SHA" --title "MonitorLens 1.0.0" --notes "Android 10+. Offline English OCR, screen pattern reduction, camera anti-banding where supported, crop, rotate and PNG export. Initial build. Physical camera testing pending."

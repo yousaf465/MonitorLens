@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+    namespace 'pk.yousaf.monitorlens'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'pk.yousaf.monitorlens'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+    sourceSets.main {
+        manifest.srcFile 'AndroidManifest.xml'
+        java.srcDirs = ['src']
+        res.srcDirs = ['res']
+        assets.srcDirs = ['assets']
+    }
+    packaging.jniLibs.useLegacyPackaging = true
+}
+
+// Restore the bundled offline dependency from the repository's binary parts.
+def engine = file("build/offline/tesseract4android-4.8.0.aar")
+engine.parentFile.mkdirs()
+def digest = java.security.MessageDigest.getInstance("SHA-256")
+engine.withOutputStream { stream ->
+    fileTree('binary').matching { include 'tesseract.aar.*' }.files.sort().each { part ->
+        def bytes = part.bytes
+        digest.update(bytes)
+        stream.write(bytes)
+    }
+}
+if (digest.digest().encodeHex().toString() != '5bcff63c12baf46bfad9776292c93df62421cec3fe52eb62f03202f49bda8c34') {
+    throw new GradleException('Bundled Tesseract AAR checksum mismatch')
+}
+dependencies { implementation files(engine) }
